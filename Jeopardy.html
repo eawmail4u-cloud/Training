@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Jeopardy — TurboTax Training</title>
+  <style>
+    :root{--bg:#0b3b5a;--card:#08314a;--accent:#ffd166;--text:#ffffff}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial;margin:0;background:linear-gradient(180deg,#042a3d 0%, #072a3f 100%);color:var(--text)}
+    header{padding:18px 24px;display:flex;align-items:center;gap:18px}
+    header h1{margin:0;font-size:20px}
+    .board{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:18px}
+    .cat{background:var(--card);padding:12px;border-radius:8px;text-align:center;font-weight:700}
+    .row{display:flex;gap:10px}
+    .cell{background:linear-gradient(180deg,#0b617f,#04485e);padding:26px;border-radius:8px;text-align:center;font-size:20px;cursor:pointer;user-select:none}
+    .cell.used{opacity:0.35;pointer-events:none}
+    .controls{padding:12px 18px;display:flex;gap:12px;align-items:center}
+    .score{margin-left:auto;font-weight:700}
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);visibility:hidden;opacity:0;transition:opacity .15s}
+    .modal.open{visibility:visible;opacity:1}
+    .dialog{background:#fff;color:#000;padding:18px;border-radius:10px;width:min(760px,96%);box-shadow:0 8px 40px rgba(0,0,0,.6)}
+    .dialog h2{margin:0 0 8px 0}
+    .dialog p{margin:6px 0}
+    .btn{background:var(--bg);color:var(--text);border:none;padding:8px 12px;border-radius:6px;cursor:pointer}
+    .btn.secondary{background:#e6e6e6;color:#000}
+    footer{padding:12px 18px;color:#cfe7ff}
+    .daily{background:linear-gradient(180deg,#ffd166,#ffb03b);color:#000}
+    .final{background:#2b8a7a}
+    .hint{font-size:13px;color:#666}
+  </style>
+</head>
+<body>
+  <header>
+    <img src="" alt="" style="width:44px;height:44px;border-radius:6px;background:linear-gradient(90deg,#ffd166,#ff7b7b)">
+    <h1>Jeopardy — TurboTax Training (classroom)</h1>
+    <div class="score">Score: <span id="score">0</span></div>
+  </header>
+
+  <main>
+    <section class="board" id="board">
+      <!-- categories will be injected here -->
+    </section>
+
+    <div class="controls">
+      <button class="btn" id="resetBtn">Reset Board</button>
+      <button class="btn" id="finalBtn">Final Jeopardy</button>
+      <div style="margin-left:12px;font-size:13px">Click a dollar cell to reveal the clue. Use the buttons to mark correct or incorrect and adjust score.</div>
+    </div>
+  </main>
+
+  <div class="modal" id="modal">
+    <div class="dialog">
+      <h2 id="clueHeader">Clue</h2>
+      <p id="clueText"></p>
+      <p class="hint" id="clueHint"></p>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <button class="btn" id="showAnsBtn">Show Answer</button>
+        <button class="btn secondary" id="correctBtn">Correct (+)</button>
+        <button class="btn secondary" id="wrongBtn">Incorrect (-)</button>
+        <button class="btn" id="closeBtn">Close</button>
+      </div>
+      <hr style="margin:12px 0">
+      <div id="answerArea" style="display:none">
+        <strong>Answer:</strong>
+        <p id="answerText"></p>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Source: TurboTax training answer key (uploaded). Use this board in training, classroom, or review exercises. Good luck! 
+  </footer>
+
+  <script>
+    // Categories and clues derived from the provided training answer key.
+    // Each clue object: {category, value, clue, answer, dailyDouble}
+    const data = [
+      {
+        category: 'Tools & Systems',
+        clues: [
+          {value:100, clue:'The tool you use most when on the floor; also used for cases and engagement view.', answer:'IEP'},
+          {value:200, clue:'This engine shows when a return was filed, accepted or rejected and refund/payment method.', answer:'Electronic Filing Engine (EFE/IEP)'},
+          {value:300, clue:'Tool used to find if an account is still active when a CX has multiple accounts.', answer:'OI CSR'},
+          {value:400, clue:'Where you go to request reactivation of a CX account (URL available in training).', answer:'Intuit Account Recovery / ASAP form'},
+          {value:500, clue:'Tool that helps detect user error; used in investigations.', answer:'IEP Investigations', daily:true}
+        ]
+      },
+      {
+        category: 'Verification & Security',
+        clues: [
+          {value:100, clue:'The four things needed from a CX to level 2 verify them.', answer:'Full name, last 4 of SSN, zip code, birth year'},
+          {value:200, clue:'One way a CX can sign in besides password: using this method tied to phone or email.', answer:'2-step verification'},
+          {value:300, clue:'Where you should first look up a CX before accessing Web-Serve.', answer:'EFE and then perform level 2 verification'},
+          {value:400, clue:'What does MeF stand for (it proves a return was filed)?', answer:'Modern E-Filing Number'},
+          {value:500, clue:'Which add-on includes identity restoration and priority care?', answer:'MAX'}
+        ]
+      },
+      {
+        category: 'Tax Basics',
+        clues: [
+          {value:100, clue:'General term: money collected by governments to cover services and activities.', answer:'Tax'},
+          {value:200, clue:'Four different types of taxes listed in training.', answer:'Income, property, sales, corporate'},
+          {value:300, clue:'Tax credit for parents with dependents under age 17.', answer:'Child Tax Credit'},
+          {value:400, clue:'Credit designed for low-to-moderate-income working individuals and couples.', answer:'Earned Income Credit'},
+          {value:500, clue:'Three types of 1040 forms you might encounter.', answer:'1040, 1040-SR, 1040-NR'}
+        ]
+      },
+      {
+        category: 'Products & Support',
+        clues: [
+          {value:100, clue:'Product type the CX selected when contacting support (DIY vs other).', answer:'Do it yourself'},
+          {value:200, clue:'Which two TurboTax Desktop products do NOT include a free state file?', answer:'TT Desktop Basic and TT Desktop Business'},
+          {value:300, clue:'What is the preferred browser for Mac users according to training?', answer:'Safari'},
+          {value:400, clue:'If a CX bought TurboTax from Apple Store, where must they go for a refund?', answer:'Apple'},
+          {value:500, clue:'When should you recommend a discount to a CX (when SER predicts this)?', answer:'When CX is at high risk for not filing (recommend up to 30% off)'}
+        ]
+      },
+      {
+        category: 'Forms, Notices & Actions',
+        clues: [
+          {value:100, clue:'This form reports wages from an employer — TurboTax can import it.', answer:'W-2'},
+          {value:200, clue:'Form related to digital payments that many platforms send.', answer:'1099-K'},
+          {value:300, clue:'If the IRS spots and corrects errors leading to a higher refund, the notice is?', answer:'CP12'},
+          {value:400, clue:'How many years back can you search in IEP?', answer:'3 years'},
+          {value:500, clue:'Can you e-file an amended return older than 3 years?', answer:'No'}
+        ]
+      }
+    ];
+
+    // Render board
+    const board = document.getElementById('board');
+    // first row: categories
+    data.forEach(cat=>{
+      const el = document.createElement('div'); el.className='cat'; el.textContent = cat.category; board.appendChild(el);
+    });
+    // create 5 rows of values
+    const values = [100,200,300,400,500];
+    for(let r=0;r<5;r++){
+      // create fragment row of 5 cells
+      data.forEach((cat,ci)=>{
+        const clue = cat.clues[r];
+        const cell = document.createElement('div');
+        cell.className='cell';
+        cell.dataset.cat = ci; cell.dataset.row = r;
+        cell.textContent = '$'+clue.value;
+        if(clue.daily) cell.classList.add('daily');
+        cell.addEventListener('click',()=>openClue(ci,r));
+        board.appendChild(cell);
+      });
+    }
+
+    // modal logic
+    const modal = document.getElementById('modal');
+    const clueText = document.getElementById('clueText');
+    const answerText = document.getElementById('answerText');
+    const clueHeader = document.getElementById('clueHeader');
+    const answerArea = document.getElementById('answerArea');
+    const clueHint = document.getElementById('clueHint');
+    let currentCell = null;
+    let score = 0;
+    const scoreEl = document.getElementById('score');
+
+    function openClue(catIndex,rowIndex){
+      const clue = data[catIndex].clues[rowIndex];
+      currentCell = {catIndex,rowIndex};
+      clueHeader.textContent = data[catIndex].category + ' — $' + clue.value + (clue.daily? ' (Daily Double)':'');
+      clueText.textContent = clue.clue;
+      clueHint.textContent = clue.daily ? 'Daily Double! This is a wagerable clue.' : '';
+      answerText.textContent = clue.answer;
+      answerArea.style.display='none';
+      modal.classList.add('open');
+      markUsed(catIndex,rowIndex);
+      // store value for scoring
+      modal.dataset.value = clue.value;
+    }
+    function markUsed(catIndex,rowIndex){
+      // find corresponding cell and mark used
+      const idx = catIndex + rowIndex*5; // because of grid layout
+      const cells = document.querySelectorAll('.cell');
+      if(cells[idx]) cells[idx].classList.add('used');
+    }
+
+    document.getElementById('closeBtn').addEventListener('click',()=>{modal.classList.remove('open');});
+    document.getElementById('showAnsBtn').addEventListener('click',()=>{answerArea.style.display='block';});
+    document.getElementById('correctBtn').addEventListener('click',()=>{
+      const v = Number(modal.dataset.value||0);
+      score += v; updateScore(); modal.classList.remove('open');
+    });
+    document.getElementById('wrongBtn').addEventListener('click',()=>{
+      const v = Number(modal.dataset.value||0);
+      score -= v; updateScore(); modal.classList.remove('open');
+    });
+
+    function updateScore(){scoreEl.textContent = score}
+    document.getElementById('resetBtn').addEventListener('click',()=>location.reload());
+
+    // Final Jeopardy
+    document.getElementById('finalBtn').addEventListener('click',()=>{
+      const wager = prompt('Final Jeopardy — enter your wager (number):', Math.max(0,score));
+      if(wager===null) return;
+      const w = Number(wager)||0;
+      // a final clue based on training file
+      const finalClue = 'What is the call flow acronym that stands for Identify, Define, Explore, Act, Lookback?';
+      const finalAnswer = 'IDEAL';
+      const given = confirm('Final Jeopardy clue:\n\n'+finalClue+'\n\nPress OK when you are ready to see the answer.');
+      const correct = confirm('Was the player correct? Press OK for Correct, Cancel for Incorrect.');
+      if(correct){score += w;} else {score -= w;}
+      updateScore();
+      alert('Final answer: '+finalAnswer+'\nCurrent score: '+score);
+    });
+
+    // Accessibility: close modal with escape
+    document.addEventListener('keydown',e=>{if(e.key==='Escape') modal.classList.remove('open')});
+
+  </script>
+</body>
+</html>
